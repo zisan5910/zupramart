@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { MessageCircle, X, Send, Bot, User } from 'lucide-react';
+import { MessageCircle, X, Send, Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSettings, useProducts, useCategories } from '@/hooks/useFirestoreData';
 
 function ChatBotButton({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
   const location = useLocation();
@@ -28,51 +29,131 @@ interface Message {
   quickReplies?: string[];
 }
 
-const RESPONSES: Record<string, { text: string; quickReplies?: string[] }> = {
-  greeting: { text: 'আসসালামু আলাইকুম! আমি আপনাকে কিভাবে সাহায্য করতে পারি?', quickReplies: ['অর্ডার ট্র্যাক', 'রিটার্ন পলিসি', 'যোগাযোগ', 'পেমেন্ট'] },
-  order: { text: 'আপনার অর্ডার ট্র্যাক করতে "My Orders" পেজে যান। সেখানে আপনার সকল অর্ডারের স্ট্যাটাস দেখতে পারবেন।', quickReplies: ['রিটার্ন পলিসি', 'যোগাযোগ', 'পেমেন্ট'] },
-  return: { text: 'আমাদের রিটার্ন পলিসি অনুযায়ী, পণ্য পাওয়ার ৭ দিনের মধ্যে রিটার্ন করতে পারবেন। পণ্য অবশ্যই অব্যবহৃত ও অরিজিনাল প্যাকেজিংসহ থাকতে হবে।', quickReplies: ['অর্ডার ট্র্যাক', 'যোগাযোগ', 'পেমেন্ট'] },
-  payment: { text: 'আমরা ক্যাশ অন ডেলিভারি (COD) এবং মোবাইল ব্যাংকিং (bKash, Nagad) এর মাধ্যমে পেমেন্ট গ্রহণ করি।', quickReplies: ['অর্ডার ট্র্যাক', 'রিটার্ন পলিসি', 'যোগাযোগ'] },
-  contact: { text: 'আমাদের সাথে যোগাযোগ করতে Support পেজ ভিজিট করুন অথবা WhatsApp-এ মেসেজ পাঠান।', quickReplies: ['অর্ডার ট্র্যাক', 'রিটার্ন পলিসি', 'পেমেন্ট'] },
-  product: { text: 'আমাদের পণ্য সম্পর্কে জানতে হোমপেজ বা ক্যাটাগরি পেজ ভিজিট করুন। কোনো নির্দিষ্ট পণ্য সম্পর্কে জানতে চাইলে সার্চ করুন।', quickReplies: ['অর্ডার ট্র্যাক', 'পেমেন্ট', 'যোগাযোগ'] },
-  delivery: { text: 'ডেলিভারি সাধারণত ৩-৫ কার্যদিবসের মধ্যে সম্পন্ন হয়। এক্সপ্রেস ডেলিভারিতে ১-২ দিনের মধ্যে পেতে পারেন।', quickReplies: ['অর্ডার ট্র্যাক', 'পেমেন্ট', 'রিটার্ন পলিসি'] },
-  default: { text: 'দুঃখিত, আমি ঠিক বুঝতে পারিনি। নিচের অপশনগুলো থেকে বেছে নিন অথবা আমাদের সাপোর্ট টিমের সাথে যোগাযোগ করুন।', quickReplies: ['অর্ডার ট্র্যাক', 'রিটার্ন পলিসি', 'যোগাযোগ', 'পেমেন্ট'] },
-};
-
-const KEYWORDS: Record<string, string[]> = {
-  order: ['order', 'অর্ডার', 'track', 'ট্র্যাক', 'delivery status', 'shipped'],
-  return: ['return', 'রিটার্ন', 'refund', 'রিফান্ড', 'exchange', 'পলিসি'],
-  payment: ['payment', 'পেমেন্ট', 'pay', 'bkash', 'বিকাশ', 'nagad', 'নগদ', 'cod'],
-  contact: ['contact', 'যোগাযোগ', 'phone', 'ফোন', 'email', 'ইমেইল', 'whatsapp'],
-  product: ['product', 'পণ্য', 'price', 'দাম', 'stock', 'available'],
-  delivery: ['delivery', 'ডেলিভারি', 'shipping', 'শিপিং', 'কবে পাবো'],
-  greeting: ['hi', 'hello', 'হ্যালো', 'আসসালামু', 'সালাম', 'hey'],
-};
-
-function getResponse(input: string): { text: string; quickReplies?: string[] } {
-  const lower = input.toLowerCase();
-  for (const [key, keywords] of Object.entries(KEYWORDS)) {
-    if (keywords.some(k => lower.includes(k))) return RESPONSES[key];
-  }
-  return RESPONSES.default;
-}
-
-function linkify(text: string) {
-  const urlRegex = /(https?:\/\/[^\s]+)/g;
-  const parts = text.split(urlRegex);
-  return parts.map((part, i) =>
-    urlRegex.test(part) ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-primary underline">{part}</a> : part
-  );
-}
-
 export default function ChatBot() {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
-    { id: '0', text: 'আসসালামু আলাইকুম! আমি আপনাকে কিভাবে সাহায্য করতে পারি?', isBot: true, quickReplies: ['অর্ডার ট্র্যাক', 'রিটার্ন পলিসি', 'যোগাযোগ', 'পেমেন্ট'] },
-  ]);
+  const { settings } = useSettings();
+  const { products } = useProducts();
+  const { categories } = useCategories();
+
+  const getGreeting = () => ({
+    text: `আসসালামু আলাইকুম! ${settings.appName} এ স্বাগতম! আমি আপনাকে কিভাবে সাহায্য করতে পারি?`,
+    quickReplies: ['🛍️ প্রোডাক্ট খুঁজুন', '📦 অর্ডার ট্র্যাক', '💰 পেমেন্ট', '🚚 ডেলিভারি', '↩️ রিটার্ন পলিসি', '📞 যোগাযোগ', '📂 ক্যাটাগরি', '🏷️ অফার'],
+  });
+
+  const getResponse = (input: string): { text: string; quickReplies?: string[] } => {
+    const lower = input.toLowerCase();
+
+    // Product search
+    if (lower.includes('প্রোডাক্ট') || lower.includes('product') || lower.includes('খুঁজ') || lower.includes('search') || lower.includes('পণ্য')) {
+      const matchedProducts = products.filter(p =>
+        p.name.toLowerCase().includes(lower) || p.tags?.some(t => lower.includes(t.toLowerCase()))
+      ).slice(0, 3);
+      if (matchedProducts.length > 0) {
+        const list = matchedProducts.map(p => `• ${p.name} — ৳${p.price}`).join('\n');
+        return { text: `আপনার জন্য কিছু প্রোডাক্ট পেয়েছি:\n\n${list}\n\nবিস্তারিত দেখতে প্রোডাক্টের নাম সার্চ করুন।`, quickReplies: ['📂 ক্যাটাগরি', '💰 পেমেন্ট', '📞 যোগাযোগ'] };
+      }
+      return { text: `আমাদের কাছে ${products.length}+ প্রোডাক্ট রয়েছে। হোমপেজে বা সার্চ পেজে আপনার পছন্দের পণ্য খুঁজুন!`, quickReplies: ['📂 ক্যাটাগরি', '🏷️ অফার', '📞 যোগাযোগ'] };
+    }
+
+    // Category
+    if (lower.includes('ক্যাটাগরি') || lower.includes('category') || lower.includes('বিভাগ')) {
+      const catList = categories.slice(0, 6).map(c => `• ${c.icon} ${c.name}`).join('\n');
+      return { text: `আমাদের ক্যাটাগরি সমূহ:\n\n${catList}\n\nযেকোনো ক্যাটাগরিতে ক্লিক করে প্রোডাক্ট দেখুন!`, quickReplies: ['🛍️ প্রোডাক্ট খুঁজুন', '💰 পেমেন্ট', '📞 যোগাযোগ'] };
+    }
+
+    // Order
+    if (lower.includes('order') || lower.includes('অর্ডার') || lower.includes('track') || lower.includes('ট্র্যাক')) {
+      return { text: 'আপনার অর্ডার ট্র্যাক করতে Profile > My Orders এ যান। সেখানে আপনার সকল অর্ডারের বিস্তারিত স্ট্যাটাস দেখতে পারবেন।\n\nঅর্ডার সাধারণত ৩-৫ কার্যদিবসের মধ্যে ডেলিভারি হয়।', quickReplies: ['↩️ রিটার্ন পলিসি', '💰 পেমেন্ট', '📞 যোগাযোগ'] };
+    }
+
+    // Return
+    if (lower.includes('return') || lower.includes('রিটার্ন') || lower.includes('refund') || lower.includes('রিফান্ড') || lower.includes('ফেরত')) {
+      return { text: '↩️ রিটার্ন পলিসি:\n\n• পণ্য পাওয়ার ৭ দিনের মধ্যে রিটার্ন করতে পারবেন\n• পণ্য অবশ্যই অব্যবহৃত ও অরিজিনাল প্যাকেজিংসহ থাকতে হবে\n• রিটার্ন করতে Support পেজে যোগাযোগ করুন\n• রিফান্ড ৩-৫ কার্যদিবসে প্রক্রিয়া করা হয়', quickReplies: ['📦 অর্ডার ট্র্যাক', '💰 পেমেন্ট', '📞 যোগাযোগ'] };
+    }
+
+    // Payment
+    if (lower.includes('payment') || lower.includes('পেমেন্ট') || lower.includes('pay') || lower.includes('bkash') || lower.includes('বিকাশ') || lower.includes('nagad') || lower.includes('নগদ') || lower.includes('cod')) {
+      let paymentInfo = '💰 পেমেন্ট মাধ্যম:\n\n• ক্যাশ অন ডেলিভারি (COD) — পণ্য হাতে পেয়ে পেমেন্ট করুন';
+      if (settings.bkashNumber) paymentInfo += `\n• bKash — ${settings.bkashNumber}`;
+      if (settings.nagadNumber) paymentInfo += `\n• Nagad — ${settings.nagadNumber}`;
+      paymentInfo += '\n\nমোবাইল ব্যাংকিংয়ে পেমেন্ট করলে ট্রানজেকশন আইডি অবশ্যই দিন।';
+      return { text: paymentInfo, quickReplies: ['📦 অর্ডার ট্র্যাক', '🚚 ডেলিভারি', '📞 যোগাযোগ'] };
+    }
+
+    // Delivery
+    if (lower.includes('delivery') || lower.includes('ডেলিভারি') || lower.includes('shipping') || lower.includes('শিপিং') || lower.includes('কবে পাবো')) {
+      let deliveryInfo = '🚚 ডেলিভারি তথ্য:\n\n• সাধারণ ডেলিভারি: ৩-৫ কার্যদিবস\n• এক্সপ্রেস ডেলিভারি: ১-২ দিন';
+      if (settings.deliveryAreas?.length > 0) {
+        deliveryInfo += '\n\n📍 ডেলিভারি এরিয়া ও চার্জ:';
+        settings.deliveryAreas.forEach(area => {
+          deliveryInfo += `\n• ${area.name} — ৳${area.charge}`;
+        });
+      } else {
+        deliveryInfo += `\n\nডেলিভারি চার্জ: ৳${settings.deliveryCharge || 60}`;
+      }
+      return { text: deliveryInfo, quickReplies: ['📦 অর্ডার ট্র্যাক', '💰 পেমেন্ট', '📞 যোগাযোগ'] };
+    }
+
+    // Contact
+    if (lower.includes('contact') || lower.includes('যোগাযোগ') || lower.includes('phone') || lower.includes('ফোন') || lower.includes('whatsapp') || lower.includes('হোয়াটসঅ্যাপ')) {
+      let contactInfo = '📞 যোগাযোগ:';
+      if (settings.phone) contactInfo += `\n• ফোন: ${settings.phone}`;
+      if (settings.whatsapp) contactInfo += `\n• WhatsApp: ${settings.whatsapp}`;
+      if (settings.email) contactInfo += `\n• ইমেইল: ${settings.email}`;
+      if (settings.location) contactInfo += `\n• ঠিকানা: ${settings.location}`;
+      contactInfo += '\n\nবিস্তারিত সাহায্যের জন্য Support পেজ ভিজিট করুন।';
+      return { text: contactInfo, quickReplies: ['📦 অর্ডার ট্র্যাক', '💰 পেমেন্ট', '↩️ রিটার্ন পলিসি'] };
+    }
+
+    // Offer / Discount
+    if (lower.includes('offer') || lower.includes('অফার') || lower.includes('discount') || lower.includes('ডিসকাউন্ট') || lower.includes('ছাড়')) {
+      const featuredProducts = products.filter(p => p.featured || (p.originalPrice && p.originalPrice > p.price)).slice(0, 3);
+      if (featuredProducts.length > 0) {
+        const list = featuredProducts.map(p => {
+          const disc = p.originalPrice ? Math.round((1 - p.price / p.originalPrice) * 100) : 0;
+          return `• ${p.name} — ৳${p.price} ${disc > 0 ? `(${disc}% ছাড়!)` : ''}`;
+        }).join('\n');
+        return { text: `🏷️ চলমান অফার:\n\n${list}\n\nআরও অফার দেখতে হোমপেজ ভিজিট করুন!`, quickReplies: ['🛍️ প্রোডাক্ট খুঁজুন', '💰 পেমেন্ট', '📞 যোগাযোগ'] };
+      }
+      return { text: 'বর্তমানে বিশেষ অফার চলছে! হোমপেজে দেখুন।', quickReplies: ['🛍️ প্রোডাক্ট খুঁজুন', '📞 যোগাযোগ'] };
+    }
+
+    // About app
+    if (lower.includes('about') || lower.includes('সম্পর্কে') || lower.includes('app') || lower.includes('অ্যাপ') || lower.includes('কি')) {
+      return { text: `${settings.appName} হলো আপনার বিশ্বস্ত অনলাইন শপিং প্ল্যাটফর্ম। আমাদের কাছে ${products.length}+ প্রোডাক্ট এবং ${categories.length}+ ক্যাটাগরি রয়েছে।\n\n✨ বিশেষ সুবিধা:\n• ক্যাশ অন ডেলিভারি\n• ৭ দিনের রিটার্ন পলিসি\n• লয়ালটি পয়েন্ট সিস্টেম\n• রেফারেল বোনাস`, quickReplies: ['🛍️ প্রোডাক্ট খুঁজুন', '📂 ক্যাটাগরি', '💰 পেমেন্ট'] };
+    }
+
+    // Greeting
+    if (lower.includes('hi') || lower.includes('hello') || lower.includes('হ্যালো') || lower.includes('আসসালামু') || lower.includes('সালাম') || lower.includes('hey')) {
+      return getGreeting();
+    }
+
+    // Loyalty / Points
+    if (lower.includes('point') || lower.includes('পয়েন্ট') || lower.includes('loyalty') || lower.includes('লয়ালটি') || lower.includes('reward') || lower.includes('রিওয়ার্ড')) {
+      return { text: `⭐ লয়ালটি পয়েন্ট সিস্টেম:\n\n• প্রতি অর্ডারে পয়েন্ট পান\n• ${settings.pointsPerTaka || 10} পয়েন্ট = ৳1 ডিসকাউন্ট\n• রেফারেল করলে ৫০ পয়েন্ট বোনাস\n• Profile > Rewards থেকে কুপন তৈরি করুন`, quickReplies: ['📦 অর্ডার ট্র্যাক', '💰 পেমেন্ট', '📞 যোগাযোগ'] };
+    }
+
+    // How to order
+    if (lower.includes('কিভাবে') || lower.includes('how') || lower.includes('অর্ডার কর') || lower.includes('কেনা')) {
+      return { text: '🛒 অর্ডার করার নিয়ম:\n\n১. পছন্দের প্রোডাক্ট সিলেক্ট করুন\n২. সাইজ/কালার বেছে নিন\n৩. "Add to Cart" বা "Buy Now" ক্লিক করুন\n৪. শিপিং তথ্য দিন\n৫. পেমেন্ট মেথড সিলেক্ট করুন\n৬. অর্ডার কনফার্ম করুন!', quickReplies: ['💰 পেমেন্ট', '🚚 ডেলিভারি', '📞 যোগাযোগ'] };
+    }
+
+    return {
+      text: 'দুঃখিত, আমি ঠিক বুঝতে পারিনি। নিচের অপশনগুলো থেকে বেছে নিন অথবা সরাসরি আমাদের সাপোর্ট টিমের সাথে যোগাযোগ করুন।',
+      quickReplies: ['🛍️ প্রোডাক্ট খুঁজুন', '📦 অর্ডার ট্র্যাক', '💰 পেমেন্ট', '🚚 ডেলিভারি', '↩️ রিটার্ন পলিসি', '📞 যোগাযোগ'],
+    };
+  };
+
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+
+  // Reset greeting when settings load
+  useEffect(() => {
+    const g = getGreeting();
+    setMessages([{ id: '0', text: g.text, isBot: true, quickReplies: g.quickReplies }]);
+  }, [settings.appName]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, typing]);
 
@@ -87,8 +168,17 @@ export default function ChatBot() {
       const botMsg: Message = { id: (Date.now() + 1).toString(), text: resp.text, isBot: true, quickReplies: resp.quickReplies };
       setMessages(prev => [...prev, botMsg]);
       setTyping(false);
-    }, 1000 + Math.random() * 500);
+    }, 800 + Math.random() * 400);
   };
+
+  function linkify(text: string) {
+    return text.split('\n').map((line, i) => (
+      <span key={i}>
+        {i > 0 && <br />}
+        {line}
+      </span>
+    ));
+  }
 
   return (
     <>
@@ -101,7 +191,7 @@ export default function ChatBot() {
             className="fixed bottom-24 right-4 w-80 h-[28rem] bg-card border border-border rounded-2xl shadow-xl z-50 flex flex-col overflow-hidden"
           >
             <div className="bg-primary text-primary-foreground p-3 flex items-center justify-between">
-              <div className="flex items-center gap-2"><Bot size={18} /><span className="font-semibold text-sm">Support Chat</span></div>
+              <div className="flex items-center gap-2"><Bot size={18} /><span className="font-semibold text-sm">{settings.appName} Support</span></div>
               <button onClick={() => setOpen(false)}><X size={16} /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-3">

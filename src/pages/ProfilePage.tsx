@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { User, MapPin, Package, Gift, Settings, Star, Copy, Check, ExternalLink, Clock, Shield, FileText, RotateCcw, Save, Ticket, Share2, Link2 } from 'lucide-react';
+import { User, MapPin, Package, Gift, Settings, Star, Copy, Check, ExternalLink, Clock, Shield, FileText, RotateCcw, Save, Ticket, Link2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import SocialShareButtons from '@/components/SocialShareButtons';
 
@@ -35,7 +35,6 @@ export default function ProfilePage() {
   const { coupons: myCoupons } = useMyCoupons(user?.uid);
   const [couponCopied, setCouponCopied] = useState('');
 
-  // Default tab from URL param
   const defaultTab = searchParams.get('tab') || 'orders';
 
   useEffect(() => {
@@ -73,19 +72,6 @@ export default function ProfilePage() {
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
   };
-
-  const shareReferralLink = async () => {
-    const text = `${settings.appName} এ জয়েন করুন এবং বোনাস পয়েন্ট পান! আমার রেফারেল লিংক ব্যবহার করুন:`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: settings.appName, text, url: referralLink });
-      } catch {}
-    } else {
-      copyReferralLink();
-    }
-  };
-
-  
 
   const handleBindReferral = async () => {
     setReferralErr(''); setReferralMsg('');
@@ -183,10 +169,19 @@ export default function ProfilePage() {
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full capitalize ${order.status === 'delivered' ? 'bg-green-500/10 text-green-600' : order.status === 'cancelled' ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'}`}>{order.status}</span>
                 </div>
                 <p className="text-sm font-medium">{order.items?.length || 0} items &middot; ৳{order.total?.toFixed(0)}</p>
-                <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
-                  <Clock size={12} /> {order.createdAt?.toDate ? order.createdAt.toDate().toLocaleDateString('bn-BD') : 'Recent'}
+                <div className="flex items-center justify-between mt-1">
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Clock size={12} /> {order.createdAt?.toDate ? order.createdAt.toDate().toLocaleDateString('bn-BD') : 'Recent'}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {order.status === 'delivered' && (
+                      <Link to="/support" onClick={e => e.stopPropagation()} className="text-xs text-primary font-medium flex items-center gap-1">
+                        <RotateCcw size={12} /> Return
+                      </Link>
+                    )}
+                    <span className="text-xs text-primary flex items-center gap-1"><ExternalLink size={12} /> Details</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 mt-1 text-xs text-primary"><ExternalLink size={12} /> View Details</div>
               </Link>
             ))}
           </div>
@@ -243,18 +238,16 @@ export default function ProfilePage() {
             </div>
           )}
 
-          {/* Referral Program with Deep Link */}
+          {/* Referral Program */}
           <div className="bg-card border border-border rounded-xl p-4">
             <h2 className="font-semibold text-sm mb-3 flex items-center gap-2"><Gift size={14} /> Referral Program</h2>
-            <p className="text-xs text-muted-foreground mb-3">আপনার রেফারেল লিংক শেয়ার করুন এবং প্রতি রেফারেলে ৫০ পয়েন্ট পান। লিংকে ক্লিক করে রেজিস্টার করলেই রেফারেল সফল হবে!</p>
+            <p className="text-xs text-muted-foreground mb-3">আপনার রেফারেল লিংক শেয়ার করুন এবং প্রতি রেফারেলে ৫০ পয়েন্ট পান।</p>
             
-            {/* Referral Code */}
             <div className="flex items-center gap-2 bg-muted rounded-xl p-3 mb-3">
               <code className="flex-1 text-sm font-bold font-mono text-primary">{referralCode || '--------'}</code>
               <button onClick={copyReferralCode} className="p-1.5 hover:bg-border rounded-lg">{copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} className="text-muted-foreground" />}</button>
             </div>
 
-            {/* Deep Link */}
             <div className="flex items-center gap-2 bg-primary/5 border border-primary/20 rounded-xl p-3 mb-3">
               <Link2 size={14} className="text-primary shrink-0" />
               <span className="flex-1 text-xs font-mono text-primary truncate">{referralLink}</span>
@@ -263,7 +256,6 @@ export default function ProfilePage() {
               </button>
             </div>
 
-            {/* Share buttons */}
             <div className="mb-4">
               <SocialShareButtons text={`${settings.appName} এ জয়েন করুন!`} url={referralLink} size="sm" />
             </div>
@@ -278,13 +270,6 @@ export default function ProfilePage() {
               {referralErr && <p className="text-xs text-destructive">{referralErr}</p>}
               {userData?.referredBy && <p className="text-xs text-muted-foreground">✓ Referred by: {userData.referredBy}</p>}
             </div>
-          </div>
-
-          {/* Share App for Rewards */}
-          <div className="bg-card border border-border rounded-xl p-4">
-            <h2 className="font-semibold text-sm mb-2 flex items-center gap-2"><Share2 size={14} className="text-primary" /> Share & Earn</h2>
-            <p className="text-xs text-muted-foreground mb-3">সোশ্যাল মিডিয়ায় অ্যাপ শেয়ার করুন এবং পয়েন্ট পান!</p>
-            <SocialShareButtons text={`${settings.appName} - সেরা অনলাইন শপিং অভিজ্ঞতা!`} url={referralLink} size="md" />
           </div>
         </TabsContent>
 

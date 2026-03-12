@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { useProducts } from '@/hooks/useFirestoreData';
+import { useProducts, useSettings } from '@/hooks/useFirestoreData';
 import { useCart } from '@/contexts/CartContext';
-import { Star, Minus, Plus, ChevronLeft, ChevronRight, Truck, Shield, RotateCcw, ShoppingCart, ThumbsUp, CheckCircle, AlertTriangle, Banknote, Smartphone, ExternalLink, Monitor } from 'lucide-react';
+import { Star, Minus, Plus, ChevronLeft, ChevronRight, Truck, Shield, RotateCcw, ShoppingCart, ThumbsUp, CheckCircle, AlertTriangle, Banknote, Smartphone, ExternalLink, Monitor, Phone, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -20,7 +20,6 @@ const staticReviews = [
 function ShareButtons({ product }: { product: any }) {
   const url = window.location.href;
   const text = `${product.name} - ৳${product.price}`;
-
   return (
     <div className="mt-4">
       <span className="text-xs font-semibold text-muted-foreground mb-2 block">Share:</span>
@@ -33,6 +32,7 @@ export default function ProductPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { products } = useProducts();
+  const { settings } = useSettings();
   const product = products.find(p => p.id === id);
   const related = product ? products.filter(p => p.categoryId === product.categoryId && p.id !== product.id).slice(0, 4) : [];
   const otherCategoryProducts = product ? products.filter(p => p.categoryId !== product.categoryId).slice(0, 8) : [];
@@ -42,6 +42,23 @@ export default function ProductPage() {
   const [selectedColor, setSelectedColor] = useState<string | undefined>();
   const [qty, setQty] = useState(1);
   const [addedToCart, setAddedToCart] = useState(false);
+  const [helpfulCounts, setHelpfulCounts] = useState<Record<string, number>>({});
+
+  // Auto-slide images
+  useEffect(() => {
+    if (!product || (product.images?.length || 0) <= 1) return;
+    const interval = setInterval(() => {
+      setCurrentImage(prev => (prev + 1) % product.images.length);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [product]);
+
+  // Initialize helpful counts
+  useEffect(() => {
+    const counts: Record<string, number> = {};
+    staticReviews.forEach(r => { counts[r.id] = r.helpful; });
+    setHelpfulCounts(counts);
+  }, []);
 
   if (!product) return (
     <div className="flex items-center justify-center min-h-[60vh]">
@@ -85,6 +102,18 @@ export default function ProductPage() {
     navigate('/checkout', { state: { selectedItems: [item], isDigitalOrder: isDigital } });
   };
 
+  const handleHelpful = (reviewId: string) => {
+    setHelpfulCounts(prev => ({ ...prev, [reviewId]: (prev[reviewId] || 0) + 1 }));
+  };
+
+  // Parse description as bullet points (each line = one point)
+  const descriptionPoints = product.description
+    ? product.description.split('\n').filter((line: string) => line.trim())
+    : [];
+
+  const whatsappNum = settings.whatsapp?.replace(/[^0-9]/g, '') || '';
+  const phoneNum = settings.phone || '';
+
   return (
     <div className="pb-36 lg:pb-8">
       <div className="max-w-screen-xl mx-auto lg:px-6 lg:py-6">
@@ -93,18 +122,24 @@ export default function ProductPage() {
           <div className="lg:sticky lg:top-20 lg:self-start">
             <div className="relative overflow-hidden bg-muted lg:rounded-2xl">
               <AnimatePresence mode="wait">
-                <motion.img key={currentImage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} src={product.images?.[currentImage] || '/placeholder.svg'} alt={product.name} className="w-full aspect-square object-cover" />
+                <motion.img key={currentImage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} src={product.images?.[currentImage] || '/placeholder.svg'} alt={product.name} className="w-full aspect-square object-cover" />
               </AnimatePresence>
               {(product.images?.length || 0) > 1 && (<>
                 <button onClick={() => setCurrentImage(prev => (prev - 1 + product.images.length) % product.images.length)} className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-card/80 backdrop-blur flex items-center justify-center shadow-md"><ChevronLeft size={18} /></button>
                 <button onClick={() => setCurrentImage(prev => (prev + 1) % product.images.length)} className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-card/80 backdrop-blur flex items-center justify-center shadow-md"><ChevronRight size={18} /></button>
+                {/* Dot indicators */}
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
+                  {product.images.map((_: string, i: number) => (
+                    <button key={i} onClick={() => setCurrentImage(i)} className={`w-2 h-2 rounded-full transition-all ${i === currentImage ? 'bg-primary w-4' : 'bg-card/60'}`} />
+                  ))}
+                </div>
               </>)}
               {discount && discount > 0 && <span className="absolute top-3 left-3 bg-destructive text-destructive-foreground text-sm font-bold px-2 py-1 rounded-lg">-{discount}%</span>}
               {isDigital && <span className="absolute top-3 right-3 bg-primary text-primary-foreground text-xs font-bold px-2 py-1 rounded-lg flex items-center gap-1"><Monitor size={12} /> Digital</span>}
             </div>
             {(product.images?.length || 0) > 1 && (
               <div className="flex gap-2 p-4 lg:p-0 lg:mt-3 overflow-x-auto scrollbar-hide">
-                {product.images.map((img, i) => (
+                {product.images.map((img: string, i: number) => (
                   <button key={i} onClick={() => setCurrentImage(i)} className={`shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all ${i === currentImage ? 'border-primary' : 'border-transparent'}`}>
                     <img src={img} alt="" className="w-full h-full object-cover" />
                   </button>
@@ -149,12 +184,28 @@ export default function ProductPage() {
               </div>
             )}
 
-            {/* Live Demo Button for Digital Products */}
             {isDigital && product.demoUrl && (
               <a href={product.demoUrl} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center justify-center gap-2 w-full h-11 rounded-xl border-2 border-primary text-primary font-semibold text-sm hover:bg-primary/5 transition-colors">
                 <ExternalLink size={16} /> Live Demo দেখুন
               </a>
             )}
+
+            {/* Direct Contact Buttons */}
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {phoneNum && (
+                <a href={`tel:${phoneNum}`} className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-green-500/10 text-green-600 text-xs font-semibold hover:bg-green-500/20 transition-colors border border-green-500/20">
+                  <Phone size={14} /> কল করুন
+                </a>
+              )}
+              <a href={`https://m.me/${settings.email?.split('@')[0] || ''}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-blue-500/10 text-blue-600 text-xs font-semibold hover:bg-blue-500/20 transition-colors border border-blue-500/20">
+                <MessageCircle size={14} /> Facebook
+              </a>
+              {whatsappNum && (
+                <a href={`https://wa.me/${whatsappNum}?text=${encodeURIComponent(`${product.name} সম্পর্কে জানতে চাই।`)}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 h-10 rounded-xl bg-green-600/10 text-green-700 text-xs font-semibold hover:bg-green-600/20 transition-colors border border-green-600/20">
+                  <MessageCircle size={14} /> WhatsApp
+                </a>
+              )}
+            </div>
 
             {/* Social Share */}
             <ShareButtons product={product} />
@@ -162,7 +213,7 @@ export default function ProductPage() {
             {!isDigital && product.colors && product.colors.length > 0 && (
               <div className="mt-4">
                 <p className="text-sm font-semibold mb-2">Color: <span className="font-normal text-muted-foreground">{selectedColor || product.colors[0]}</span></p>
-                <div className="flex gap-2 flex-wrap">{product.colors.map(color => (
+                <div className="flex gap-2 flex-wrap">{product.colors.map((color: string) => (
                   <button key={color} onClick={() => setSelectedColor(color)} className={`px-3 py-1.5 rounded-lg border text-sm transition-all ${(selectedColor || product.colors![0]) === color ? 'border-primary bg-primary/10 text-primary' : 'border-border'}`}>{color}</button>
                 ))}</div>
               </div>
@@ -171,7 +222,7 @@ export default function ProductPage() {
             {!isDigital && product.sizes && product.sizes.length > 0 && (
               <div className="mt-4">
                 <p className="text-sm font-semibold mb-2">Size: <span className="font-normal text-muted-foreground">{selectedSize || product.sizes[0]}</span></p>
-                <div className="flex gap-2 flex-wrap">{product.sizes.map(size => (
+                <div className="flex gap-2 flex-wrap">{product.sizes.map((size: string) => (
                   <button key={size} onClick={() => setSelectedSize(size)} className={`w-11 h-11 rounded-xl border text-sm font-medium transition-all ${(selectedSize || product.sizes![0]) === size ? 'border-primary bg-primary text-primary-foreground' : 'border-border'}`}>{size}</button>
                 ))}</div>
               </div>
@@ -235,8 +286,25 @@ export default function ProductPage() {
               </div>
             </div>
 
+            {/* Description as bullet points */}
             <Accordion type="multiple" className="mt-5" defaultValue={['description']}>
-              <AccordionItem value="description"><AccordionTrigger className="text-sm font-semibold">Description</AccordionTrigger><AccordionContent className="text-sm text-muted-foreground leading-relaxed">{product.description}</AccordionContent></AccordionItem>
+              <AccordionItem value="description">
+                <AccordionTrigger className="text-sm font-semibold">Description</AccordionTrigger>
+                <AccordionContent>
+                  {descriptionPoints.length > 0 ? (
+                    <ul className="space-y-2 text-sm text-muted-foreground">
+                      {descriptionPoints.map((point: string, i: number) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+                          <span className="leading-relaxed">{point.replace(/^[-•*]\s*/, '')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground leading-relaxed">{product.description}</p>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
             </Accordion>
 
             {/* Reviews */}
@@ -254,7 +322,9 @@ export default function ProductPage() {
                       <span className="ml-auto text-xs text-muted-foreground">{review.date}</span>
                     </div>
                     <p className="text-sm text-muted-foreground">{review.comment}</p>
-                    <button className="text-xs text-muted-foreground mt-2 hover:text-primary flex items-center gap-1"><ThumbsUp size={12} /> Helpful ({review.helpful})</button>
+                    <button onClick={() => handleHelpful(review.id)} className="text-xs text-muted-foreground mt-2 hover:text-primary flex items-center gap-1">
+                      <ThumbsUp size={12} /> Helpful ({helpfulCounts[review.id] || review.helpful})
+                    </button>
                   </div>
                 ))}
               </div>

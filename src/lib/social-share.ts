@@ -1,64 +1,35 @@
-// Social share with deep link → fallback for native app opening on mobile
+// Social share — uses Web Share API for card-style native sharing, fallback to deep links
 
 export type SocialPlatform = 'facebook' | 'whatsapp' | 'twitter' | 'linkedin' | 'instagram' | 'tiktok' | 'telegram';
-
-interface ShareConfig {
-  deep: string;
-  fallback: string;
-}
 
 export function shareOnPlatform(platform: SocialPlatform, text: string, url: string) {
   const encodedText = encodeURIComponent(text + ' ' + url);
   const encodedUrl = encodeURIComponent(url);
 
-  const configs: Record<SocialPlatform, ShareConfig> = {
-    facebook: {
-      deep: `fb://share/?link=${encodedUrl}`,
-      fallback: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
-    },
-    whatsapp: {
-      deep: `whatsapp://send?text=${encodedText}`,
-      fallback: `https://api.whatsapp.com/send?text=${encodedText}`,
-    },
-    twitter: {
-      deep: `twitter://post?message=${encodedText}`,
-      fallback: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodedUrl}`,
-    },
-    linkedin: {
-      deep: `linkedin://sharing/share-offsite/?url=${encodedUrl}`,
-      fallback: `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`,
-    },
-    instagram: {
-      deep: `instagram://sharesheet?text=${encodedText}`,
-      fallback: `https://www.instagram.com/`,
-    },
-    tiktok: {
-      deep: `snssdk1233://`,
-      fallback: `https://www.tiktok.com/`,
-    },
-    telegram: {
-      deep: `tg://msg_url?url=${encodedUrl}&text=${encodeURIComponent(text)}`,
-      fallback: `https://t.me/share/url?url=${encodedUrl}&text=${encodeURIComponent(text)}`,
-    },
+  // Try native share first for card-style sharing
+  if (navigator.share) {
+    navigator.share({ title: text, text, url }).catch(() => {
+      // User cancelled or failed — do fallback
+      openPlatformLink(platform, text, url, encodedText, encodedUrl);
+    });
+    return;
+  }
+
+  openPlatformLink(platform, text, url, encodedText, encodedUrl);
+}
+
+function openPlatformLink(platform: SocialPlatform, text: string, url: string, encodedText: string, encodedUrl: string) {
+  const links: Record<SocialPlatform, string> = {
+    facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
+    whatsapp: `https://api.whatsapp.com/send?text=${encodedText}`,
+    twitter: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodedUrl}`,
+    linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`,
+    instagram: `https://www.instagram.com/`,
+    tiktok: `https://www.tiktok.com/`,
+    telegram: `https://t.me/share/url?url=${encodedUrl}&text=${encodeURIComponent(text)}`,
   };
 
-  const target = configs[platform];
-  if (!target) return;
-
-  const start = Date.now();
-  const fallbackTimer = setTimeout(() => {
-    if (Date.now() - start < 2000) {
-      window.open(target.fallback, '_blank', 'noopener,noreferrer');
-    }
-  }, 800);
-
-  window.location.href = target.deep;
-
-  const handleBlur = () => {
-    clearTimeout(fallbackTimer);
-    window.removeEventListener('blur', handleBlur);
-  };
-  window.addEventListener('blur', handleBlur);
+  window.open(links[platform], '_blank', 'noopener,noreferrer');
 }
 
 // SVG icon paths for each platform
@@ -94,5 +65,4 @@ export const socialIcons: Record<SocialPlatform, { svg: string; color: string; v
   },
 };
 
-// Render a social share button
 export const allPlatforms: SocialPlatform[] = ['facebook', 'whatsapp', 'telegram', 'instagram', 'tiktok', 'twitter', 'linkedin'];
