@@ -220,7 +220,6 @@ export default function AdminPage() {
                 </button>
               ))}
             </div>
-            {/* Recent orders on dashboard */}
             <div>
               <h3 className="font-bold mb-3">Recent Orders</h3>
               <div className="space-y-2">
@@ -347,7 +346,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* Orders - Full Details */}
+        {/* Orders */}
         {activeSection === 'orders' && (
           <div>
             <div className="flex items-center justify-between mb-4">
@@ -369,7 +368,6 @@ export default function AdminPage() {
               )}
               {filteredOrders.map(o => (
                 <div key={o.id} className="bg-card border border-border rounded-xl overflow-hidden">
-                  {/* Order Header */}
                   <div className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <div>
@@ -389,7 +387,6 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    {/* Customer Info */}
                     <div className="grid grid-cols-2 gap-3 mb-3">
                       <div className="bg-muted/50 rounded-lg p-3">
                         <p className="text-xs text-muted-foreground font-medium mb-1">Customer</p>
@@ -404,7 +401,6 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    {/* Payment Info */}
                     <div className="bg-muted/50 rounded-lg p-3 mb-3">
                       <p className="text-xs text-muted-foreground font-medium mb-2">Payment</p>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -426,7 +422,6 @@ export default function AdminPage() {
                       )}
                     </div>
 
-                    {/* Order Items Preview */}
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {o.items?.slice(0, 5).map((item: any, i: number) => (
                         <div key={i} className="shrink-0 flex flex-col items-center">
@@ -437,7 +432,6 @@ export default function AdminPage() {
                       {(o.items?.length || 0) > 5 && <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center text-xs font-bold shrink-0">+{o.items.length - 5}</div>}
                     </div>
 
-                    {/* Expand button */}
                     <button
                       className="mt-2 text-xs text-primary flex items-center gap-1 hover:underline"
                       onClick={() => setExpandedOrder(expandedOrder === o.id ? null : o.id)}
@@ -446,7 +440,6 @@ export default function AdminPage() {
                     </button>
                   </div>
 
-                  {/* Expanded order details */}
                   {expandedOrder === o.id && (
                     <div className="border-t border-border px-4 py-3 bg-muted/30">
                       <p className="text-xs font-semibold mb-2">Order Items</p>
@@ -509,6 +502,7 @@ export default function AdminPage() {
               { key: 'appName', label: 'App Name' },
               { key: 'phone', label: 'Phone' },
               { key: 'whatsapp', label: 'WhatsApp' },
+              { key: 'facebookPageId', label: 'Facebook Page ID / Username' },
               { key: 'email', label: 'Email' },
               { key: 'bkashNumber', label: 'bKash Number' },
               { key: 'nagadNumber', label: 'Nagad Number' },
@@ -520,13 +514,11 @@ export default function AdminPage() {
               </div>
             ))}
 
-            {/* Delivery Charge (default) */}
             <div className="space-y-1.5">
               <Label>Default Delivery Charge (৳)</Label>
               <Input type="number" value={(form.deliveryCharge ?? settings.deliveryCharge) || 60} onChange={e => setForm((f: any) => ({ ...f, deliveryCharge: Number(e.target.value) }))} />
             </div>
 
-            {/* Delivery Areas */}
             <div className="space-y-2">
               <Label>Delivery Areas & Charges</Label>
               <p className="text-xs text-muted-foreground">ইউজার চেকআউটে ড্রপডাউন থেকে এরিয়া সিলেক্ট করবে।</p>
@@ -555,7 +547,6 @@ export default function AdminPage() {
               }}><Plus size={12} /> Add Area</Button>
             </div>
 
-            {/* Points per Taka */}
             <div className="space-y-1.5">
               <Label>Points Per Taka Discount</Label>
               <Input type="number" value={(form.pointsPerTaka ?? settings.pointsPerTaka) || 10} onChange={e => setForm((f: any) => ({ ...f, pointsPerTaka: Number(e.target.value) }))} />
@@ -581,7 +572,6 @@ export default function AdminPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{dialog?.item ? 'Edit Product' : 'Add Product'}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            {/* Digital Product Toggle */}
             <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-xl">
               <Switch checked={!!form.isDigital} onCheckedChange={v => setForm((f: any) => ({ ...f, isDigital: v }))} />
               <Label className="flex items-center gap-1"><Monitor size={14} className="text-primary" /> Digital Product</Label>
@@ -615,11 +605,13 @@ export default function AdminPage() {
               </>
             )}
 
-            <div className="space-y-1.5"><Label>Description</Label><textarea value={form.description || ''} onChange={e => setForm((f: any) => ({ ...f, description: e.target.value }))} className="w-full h-20 rounded-xl border border-input bg-background px-3 py-2 text-sm resize-none" /></div>
+            <div className="space-y-1.5">
+              <Label>Description (প্রতি লাইনে একটি পয়েন্ট)</Label>
+              <textarea value={form.description || ''} onChange={e => setForm((f: any) => ({ ...f, description: e.target.value }))} className="w-full h-28 rounded-xl border border-input bg-background px-3 py-2 text-sm resize-none" placeholder="প্রতিটি লাইনে একটি বুলেট পয়েন্ট লিখুন&#10;উদাহরণ: প্রিমিয়াম কোয়ালিটি ফেব্রিক&#10;আরামদায়ক ও টেকসই" />
+            </div>
             <div className="space-y-1.5"><Label>Tags (comma separated)</Label><Input value={Array.isArray(form.tags) ? form.tags.join(', ') : form.tags || ''} onChange={e => setForm((f: any) => ({ ...f, tags: e.target.value }))} /></div>
             <div className="flex items-center gap-2"><Switch checked={!!form.featured} onCheckedChange={v => setForm((f: any) => ({ ...f, featured: v }))} /><Label>Featured</Label></div>
 
-            {/* Digital Product Fields */}
             {form.isDigital && (
               <div className="space-y-3 p-3 bg-muted/50 rounded-xl border border-border">
                 <p className="text-xs font-semibold text-primary flex items-center gap-1"><Monitor size={12} /> Digital Product Fields</p>
